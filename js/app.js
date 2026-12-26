@@ -603,7 +603,7 @@
 
   function openCardModal(m) {
     openModal('<div class="modal card-modal"><div class="modal-heading"><div><h2>會員 QR Code 卡</h2>' +
-      '<p>可存成圖片傳給會友，或列印成實體卡片。</p></div>' +
+      '<p>可存成圖片傳給會友，或列印成實體卡片。名冊版本碼：' + rosterVersion() + '</p></div>' +
       '<button type="button" class="close-button" data-action="close-modal">×</button></div>' +
       cardHtml(m) +
       '<div class="modal-actions"><button class="button button-light" data-action="card-png" data-id="' + m.id + '">下載圖片</button>' +
@@ -617,6 +617,16 @@
   }
 
   /* ---------- QR 報到 ---------- */
+
+  // 名冊版本碼：由所有 QR 識別代碼算出的 6 碼（FNV-1a）。兩台裝置的版本碼相同，代表 QR Code 可通用
+  function rosterVersion() {
+    var h = 0x811c9dc5;
+    data.members.map(function (m) { return m.token; }).sort().join('|').split('').forEach(function (ch) {
+      h ^= ch.charCodeAt(0);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    });
+    return h.toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
+  }
 
   function checkinEvents() {
     return data.events.filter(function (e) { return e.status !== 'cancelled'; })
@@ -678,6 +688,7 @@
       '<div class="scan-actions"><button class="button button-primary" data-action="scan-start" id="scan-start">開啟相機掃描</button>' +
       '<button class="button button-light" data-action="scan-stop" id="scan-stop" hidden>關閉相機</button>' +
       '<button class="button button-light" data-action="scan-photo">改用相片辨識</button></div>' +
+      '<p class="hint">名冊版本碼：<b>' + rosterVersion() + '</b>（' + data.members.length + ' 人）。手機與電腦的版本碼必須相同，QR Code 才能通用。</p>' +
       '<p class="hint">相機需要 HTTPS 網址（或 localhost）。無法開啟相機時，可拍下會員卡再選「改用相片辨識」。</p>' +
       '</article><article class="panel"><div class="panel-heading"><div><h3>報到狀況</h3><p>最近報到的 10 位</p></div></div>' +
       '<div id="checkin-summary">' + checkinSummaryHtml(ev) + '</div></article></div></section>';
@@ -691,6 +702,7 @@
       state.scanBusy = true;
       return openModal('<div class="modal confirm-modal"><h2>找不到對應的會友</h2>' +
         '<p>這支手機的名冊裡沒有這個 QR Code。最常見的原因：每台裝置的 QR 識別代碼都是各自產生的，手機還沒有載入電腦上的名冊。</p>' +
+        '<p>這支手機的名冊版本碼：<b>' + rosterVersion() + '</b>。請對照電腦「QR 報到」頁的版本碼，不同就是尚未同步。</p>' +
         '<p class="confirm-warn">請先在電腦按右上角「下載備份」，再到這支手機的「統計報表」按「還原備份」，載入後重新掃描。</p>' +
         '<div class="modal-actions confirm-actions"><button class="button button-primary" data-action="close-modal">知道了</button></div></div>');
     }
