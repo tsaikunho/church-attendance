@@ -4,6 +4,11 @@ const wrap = (body) =>
   `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`
 
 var ICONS = {
+  // QR Code（QR 報到）
+  qr: wrap(`
+    <path d="M3.5 3.5h7v7h-7zM13.5 3.5h7v7h-7zM3.5 13.5h7v7h-7z"/>
+    <path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18h2.5"/>`),
+
   // 十字架（品牌標誌）：細線十字、兩端小圓點，帶一點裝飾感
   cross: wrap(`
     <path d="M12 2.5v19"/>

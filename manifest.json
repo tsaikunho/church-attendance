@@ -1,0 +1,16 @@
+{
+  "name": "仁義教會出席管理系統",
+  "short_name": "仁義出席",
+  "description": "台灣基督長老教會・仁義教會出席點名與 QR Code 報到",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ce284b",
+  "lang": "zh-Hant",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

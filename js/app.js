@@ -8,6 +8,8 @@
 
   // 正式資料使用新的儲存鍵；舊的測試資料（church-attendance-v01-data）不會被讀取，也不會被刪除
   var STORAGE_KEY = 'church-attendance-data';
+  var ADMIN_KEY = 'church-attendance-admin';       // 目前登入的管理員
+  var ADMINS_KEY = 'church-attendance-admins';     // 此裝置登入過的管理員名單
 
   function pad2(n) { return String(n).padStart(2, '0'); }
   function pad3(n) { return String(n).padStart(3, '0'); }
@@ -27,6 +29,7 @@
     { id: 'groups', label: '團契／小組', icon: 'bible' },
     { id: 'events', label: '聚會管理', icon: 'calendar' },
     { id: 'attendance', label: '出席點名', icon: 'bell' },
+    { id: 'checkin', label: 'QR 報到', icon: 'qr' },
     { id: 'statistics', label: '統計報表', icon: 'candles' }
   ];
 
@@ -47,6 +50,7 @@
             id: id,
             code: 'M' + pad3(id),
             name: raw.replace(/✓$/, '').trim(),
+            token: QR.newToken(),
             phone: '',
             status: 'active',
             groups: [zone.group],
@@ -76,6 +80,8 @@
     d.groups = Array.isArray(d.groups) ? d.groups : [];
     d.events = Array.isArray(d.events) ? d.events : [];
     if (!d.attendance || typeof d.attendance !== 'object') d.attendance = {};
+    // 舊資料沒有 QR 識別代碼的會友，自動補上
+    d.members.forEach(function (m) { if (!m.token) m.token = QR.newToken(); });
     return d;
   }
 
@@ -106,8 +112,19 @@
     attSearch: '',
     attGroup: 'all',
     attFilter: 'all',
-    editingMemberId: null
+    editingMemberId: null,
+    checkinEventId: null,
+    scanBusy: false
   };
+
+  /* ---------- 管理員 ---------- */
+
+  function readJson(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+  }
+
+  var admin = localStorage.getItem(ADMIN_KEY) || '';
+  var scanner = null;
 
   /* ---------- 工具函式 ---------- */
 
@@ -224,16 +241,22 @@
     groups: viewGroups,
     events: viewEvents,
     attendance: viewAttendance,
+    checkin: viewCheckin,
     statistics: viewStatistics
   };
 
   function renderView() {
+    stopScanner();
     $('view').innerHTML = VIEWS[state.view]();
     if (state.view === 'members') {
       $('member-status').value = state.memberStatus;
       renderMemberRows();
     }
     if (state.view === 'attendance') refreshAttendance();
+  }
+
+  function stopScanner() {
+    if (scanner) { scanner.stop(); scanner = null; }
   }
 
   function statCard(iconClass, icon, label, value, unit, foot) {
@@ -282,6 +305,7 @@
       '<div class="toolbar"><div><h2>會友名冊</h2><p>管理會友基本資料及所屬團契／小組。</p></div>' +
       '<div class="toolbar-actions"><button class="button button-light" data-action="import-csv">匯入 CSV</button>' +
       '<button class="button button-light" data-action="export-csv">匯出 CSV</button>' +
+      '<button class="button button-light" data-action="print-cards">列印會員卡</button>' +
       '<button class="button button-primary" data-action="new-member"><span class="btn-ico">' + ICONS.plus + '</span>新增會友</button></div></div>' +
       '<div class="filter-bar"><div class="search-box"><span>' + ICONS.search + '</span>' +
       '<input id="member-search" placeholder="搜尋姓名、編號或電話..." value="' + esc(state.memberSearch) + '" /></div>' +
@@ -293,14 +317,18 @@
       '</section>';
   }
 
-  function renderMemberRows() {
+  function filteredMembers() {
     var q = state.memberSearch.trim().toLowerCase();
-    var list = data.members.filter(function (m) {
+    return data.members.filter(function (m) {
       var matchText = !q || String(m.name).toLowerCase().indexOf(q) !== -1 ||
         String(m.code).toLowerCase().indexOf(q) !== -1 || String(m.phone || '').indexOf(q) !== -1;
       var matchStatus = state.memberStatus === 'all' || m.status === state.memberStatus;
       return matchText && matchStatus;
     });
+  }
+
+  function renderMemberRows() {
+    var list = filteredMembers();
     $('member-count').textContent = '共 ' + list.length + ' 筆';
     var rows = list.map(function (m) {
       var groups = m.groups.length
@@ -312,7 +340,8 @@
         '<td><div class="tag-list">' + groups + '</div></td>' +
         '<td>' + (esc(m.family) || '—') + '</td>' +
         '<td><span class="member-status ' + (active ? 'active' : 'inactive') + '">' + (active ? '啟用' : '停用') + '</span></td>' +
-        '<td><button class="small-action" data-action="edit-member" data-id="' + m.id + '">編輯</button>' +
+        '<td><button class="small-action" data-action="member-card" data-id="' + m.id + '">QR 卡</button>' +
+        '<button class="small-action" data-action="edit-member" data-id="' + m.id + '">編輯</button>' +
         '<button class="small-action muted-action" data-action="toggle-member" data-id="' + m.id + '">' + (active ? '停用' : '恢復') + '</button></td></tr>';
     });
     $('member-tbody').innerHTML = rows.length ? rows.join('') :
@@ -517,6 +546,252 @@
       '</section>';
   }
 
+  /* ---------- 管理員登入 ---------- */
+
+  function renderAdmin() {
+    $('admin-name').textContent = admin || '未登入';
+    $('admin-avatar').textContent = admin ? admin.charAt(0) : '管';
+    $('admin-btn').textContent = admin ? admin + '・切換' : '登入';
+  }
+
+  function openLogin() {
+    var names = readJson(ADMINS_KEY, []);
+    var picks = names.map(function (n) {
+      return '<button type="button" class="button button-light" data-action="admin-login" data-name="' + esc(n) + '">' + esc(n) + '</button>';
+    }).join('');
+    $('modal-root').innerHTML = '<div class="modal-backdrop"><form class="modal" id="login-form">' +
+      '<div class="modal-heading"><div><h2>管理員登入</h2><p>請選擇或輸入管理員姓名，報到紀錄會記在您的名下。</p></div></div>' +
+      (picks ? '<div class="field"><label>此裝置登入過的管理員</label><div class="admin-picks">' + picks + '</div></div>' : '') +
+      '<div class="field"><label for="admin-input">新的管理員姓名</label><input id="admin-input" name="admin" placeholder="例如：王小明" /></div>' +
+      '<div class="modal-actions"><button class="button button-primary" type="submit">登入</button></div></form></div>';
+    var input = $('admin-input');
+    if (input) input.focus();
+  }
+
+  function login(name) {
+    name = String(name || '').trim();
+    if (!name) return showNotice('請輸入管理員姓名');
+    admin = name;
+    localStorage.setItem(ADMIN_KEY, name);
+    var names = readJson(ADMINS_KEY, []);
+    if (names.indexOf(name) === -1) names.push(name);
+    localStorage.setItem(ADMINS_KEY, JSON.stringify(names));
+    $('modal-root').innerHTML = '';
+    renderAdmin();
+    renderView();
+    showNotice('已登入：' + name);
+  }
+
+  function logout() {
+    stopScanner();
+    localStorage.removeItem(ADMIN_KEY);
+    admin = '';
+    renderAdmin();
+    openLogin();
+  }
+
+  /* ---------- 會員 QR Code 卡 ---------- */
+
+  function cardHtml(m) {
+    return '<div class="member-card"><div class="card-brand">台灣基督長老教會・仁義教會</div>' +
+      '<div class="card-qr">' + QR.svg(m.token) + '</div>' +
+      '<b>' + esc(m.name) + '</b><small>' + esc(m.code) + '</small></div>';
+  }
+
+  function openCardModal(m) {
+    openModal('<div class="modal card-modal"><div class="modal-heading"><div><h2>會員 QR Code 卡</h2>' +
+      '<p>可存成圖片傳給會友，或列印成實體卡片。</p></div>' +
+      '<button type="button" class="close-button" data-action="close-modal">×</button></div>' +
+      cardHtml(m) +
+      '<div class="modal-actions"><button class="button button-light" data-action="card-png" data-id="' + m.id + '">下載圖片</button>' +
+      '<button class="button button-primary" data-action="print-card" data-id="' + m.id + '">列印</button></div></div>');
+  }
+
+  function printCards(list) {
+    $('print-root').innerHTML = list.map(cardHtml).join('');
+    document.body.classList.add('printing');
+    window.print();
+  }
+
+  /* ---------- QR 報到 ---------- */
+
+  function checkinEvents() {
+    return data.events.filter(function (e) { return e.status !== 'cancelled'; })
+      .sort(function (a, b) { return b.date.localeCompare(a.date); });
+  }
+
+  function checkinEvent() {
+    var list = checkinEvents();
+    var chosen = list.find(function (e) { return e.id === Number(state.checkinEventId); });
+    if (chosen) return chosen;
+    return list.find(function (e) { return e.date === today && e.status !== 'completed'; }) ||
+      list.find(function (e) { return e.status !== 'completed'; }) || list[0];
+  }
+
+  function timeLabel(iso) {
+    var d = new Date(iso);
+    return isNaN(d) ? '' : pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function checkedInList(ev) {
+    var recs = recordsFor(ev.id);
+    return data.members.filter(function (m) { return recs[m.id] && recs[m.id].checkedInAt; })
+      .sort(function (a, b) { return recs[b.id].checkedInAt.localeCompare(recs[a.id].checkedInAt); });
+  }
+
+  function checkinSummaryHtml(ev) {
+    var done = checkedInList(ev);
+    var recs = recordsFor(ev.id);
+    var rows = done.slice(0, 10).map(function (m) {
+      return '<div class="checkin-row"><b>' + esc(m.name) + '</b><span>' + esc(timeLabel(recs[m.id].checkedInAt)) +
+        (recs[m.id].by ? '・' + esc(recs[m.id].by) : '') + '</span></div>';
+    }).join('');
+    return '<div class="checkin-count"><b>' + done.length + '</b><small>人已報到（應到 ' + rosterFor(ev).length + ' 人）</small></div>' +
+      (rows || '<div class="empty-state">尚無人報到</div>');
+  }
+
+  function refreshCheckin() {
+    var ev = checkinEvent();
+    if (state.view === 'checkin' && ev && $('checkin-summary')) $('checkin-summary').innerHTML = checkinSummaryHtml(ev);
+  }
+
+  function viewCheckin() {
+    var ev = checkinEvent();
+    if (!ev) {
+      return '<section class="page-content"><div class="toolbar"><div><h2>QR Code 報到</h2></div></div>' +
+        '<div class="panel"><div class="empty-state">尚無可報到的聚會，請先到「聚會管理」建立聚會。</div></div></section>';
+    }
+    state.checkinEventId = ev.id;
+    var options = checkinEvents().map(function (e) {
+      return '<option value="' + e.id + '"' + (e.id === ev.id ? ' selected' : '') + '>' + esc(e.date + '　' + e.title) + '</option>';
+    }).join('');
+    return '<section class="page-content">' +
+      '<div class="toolbar"><div><h2>QR Code 報到</h2><p>掃描會友的專屬 QR Code，確認姓名後完成報到。</p></div>' +
+      '<div class="toolbar-actions"><button class="button button-light" data-action="export-checkins">匯出我的報到紀錄</button>' +
+      '<button class="button button-light" data-action="import-checkins">匯入報到紀錄</button></div></div>' +
+      '<div class="content-grid"><article class="panel scan-panel">' +
+      '<div class="field"><label for="ck-event">報到聚會</label><select id="ck-event">' + options + '</select></div>' +
+      '<div class="scan-box" id="scan-box" hidden><video id="scan-video" muted playsinline></video><div class="scan-frame"></div></div>' +
+      '<div class="scan-actions"><button class="button button-primary" data-action="scan-start" id="scan-start">開啟相機掃描</button>' +
+      '<button class="button button-light" data-action="scan-stop" id="scan-stop" hidden>關閉相機</button>' +
+      '<button class="button button-light" data-action="scan-photo">改用相片辨識</button></div>' +
+      '<p class="hint">相機需要 HTTPS 網址（或 localhost）。無法開啟相機時，可拍下會員卡再選「改用相片辨識」。</p>' +
+      '</article><article class="panel"><div class="panel-heading"><div><h3>報到狀況</h3><p>最近報到的 10 位</p></div></div>' +
+      '<div id="checkin-summary">' + checkinSummaryHtml(ev) + '</div></article></div></section>';
+  }
+
+  function handleScan(text) {
+    if (state.scanBusy) return;
+    var token = String(text).trim();
+    var m = data.members.find(function (x) { return x.token === token; });
+    if (!m) return showNotice('找不到此 QR Code 對應的會友');
+    if (m.status !== 'active') return showNotice(m.name + ' 已停用，無法報到');
+    if (navigator.vibrate) navigator.vibrate(80);
+    openCheckinConfirm(m);
+  }
+
+  function openCheckinConfirm(m) {
+    var ev = checkinEvent();
+    if (!ev) return showNotice('請先選擇報到聚會');
+    state.scanBusy = true;
+    var rec = recordsFor(ev.id)[m.id];
+    var already = rec && rec.checkedInAt;
+    var inRoster = rosterFor(ev).some(function (x) { return x.id === m.id; });
+    openModal('<div class="modal confirm-modal"><p class="confirm-label">請確認會友姓名</p>' +
+      '<h2 class="confirm-name">' + esc(m.name) + '</h2>' +
+      '<p>' + esc(ev.title) + '（' + esc(ev.date) + '）</p>' +
+      (already ? '<p class="confirm-warn">此會友已於 ' + esc(timeLabel(rec.checkedInAt)) + ' 報到過了。</p>' : '') +
+      (!inRoster ? '<p class="confirm-warn">此會友不在這場聚會的點名對象內，報到後不計入出席率。</p>' : '') +
+      '<div class="modal-actions confirm-actions"><button class="button button-light" data-action="close-modal">取消</button>' +
+      '<button class="button button-primary" data-action="confirm-checkin" data-id="' + m.id + '">' + (already ? '重新報到' : '確認報到') + '</button></div></div>');
+  }
+
+  function doCheckIn(memberId) {
+    var ev = checkinEvent();
+    var m = data.members.find(function (x) { return x.id === memberId; });
+    if (!ev || !m) return;
+    var recs = ensureRecords(ev.id);
+    var prev = recs[memberId] || {};
+    recs[memberId] = Object.assign({}, prev, {
+      status: prev.status === 'late' ? 'late' : 'present',
+      checkedInAt: new Date().toISOString(),
+      by: admin
+    });
+    save();
+    closeModal();
+    showNotice(m.name + ' 報到完成');
+    refreshCheckin();
+  }
+
+  function startScan() {
+    stopScanner();
+    $('scan-box').hidden = false;
+    $('scan-start').hidden = true;
+    $('scan-stop').hidden = false;
+    scanner = QR.startScanner($('scan-video'), handleScan, function (msg) {
+      showNotice(msg);
+      endScanUi();
+    });
+  }
+
+  function endScanUi() {
+    stopScanner();
+    if ($('scan-box')) {
+      $('scan-box').hidden = true;
+      $('scan-start').hidden = false;
+      $('scan-stop').hidden = true;
+    }
+  }
+
+  /* ---------- 報到紀錄匯出／匯入（多位管理員整合） ---------- */
+
+  function exportCheckins() {
+    var list = [];
+    data.events.forEach(function (ev) {
+      var recs = recordsFor(ev.id);
+      data.members.forEach(function (m) {
+        var r = recs[m.id];
+        if (r && r.checkedInAt && r.by === admin) {
+          list.push({ eventId: ev.id, eventDate: ev.date, memberCode: m.code, checkedInAt: r.checkedInAt });
+        }
+      });
+    });
+    if (!list.length) return showNotice('您目前沒有報到紀錄可匯出');
+    var payload = { type: 'church-attendance-checkins', admin: admin, exportedAt: new Date().toISOString(), checkins: list };
+    download(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+      'checkins-' + admin + '-' + today + '.json');
+    showNotice('已匯出 ' + list.length + ' 筆報到紀錄');
+  }
+
+  // 合併其他管理員的報到紀錄：同一人同一場聚會保留最早的報到時間
+  function importCheckinsText(text) {
+    var parsed;
+    try { parsed = JSON.parse(text); } catch (e) { return showNotice('報到紀錄檔格式不正確'); }
+    if (!parsed || parsed.type !== 'church-attendance-checkins' || !Array.isArray(parsed.checkins)) {
+      return showNotice('這不是報到紀錄檔，請使用「匯出我的報到紀錄」產生的檔案');
+    }
+    var added = 0, updated = 0, skipped = 0;
+    parsed.checkins.forEach(function (c) {
+      var ev = data.events.find(function (e) { return e.id === c.eventId && e.date === c.eventDate; });
+      var m = data.members.find(function (x) { return x.code === c.memberCode; });
+      if (!ev || !m || !c.checkedInAt) { skipped++; return; }
+      var recs = ensureRecords(ev.id);
+      var cur = recs[m.id];
+      if (cur && cur.checkedInAt) {
+        if (c.checkedInAt < cur.checkedInAt) {
+          recs[m.id] = Object.assign({}, cur, { checkedInAt: c.checkedInAt, by: parsed.admin || '' });
+          updated++;
+        }
+        return;
+      }
+      recs[m.id] = { status: 'present', checkedInAt: c.checkedInAt, by: parsed.admin || '' };
+      added++;
+    });
+    save();
+    renderView();
+    showNotice('已合併：新增 ' + added + ' 筆、更新 ' + updated + ' 筆' + (skipped ? '、略過 ' + skipped + ' 筆（找不到對應聚會或會友）' : ''));
+  }
+
   /* ---------- 對話框 ---------- */
 
   function openModal(html) {
@@ -524,7 +799,9 @@
   }
 
   function closeModal() {
+    if (!admin) return; // 尚未登入時不能關閉登入視窗
     $('modal-root').innerHTML = '';
+    state.scanBusy = false;
   }
 
   function openMemberForm(member) {
@@ -595,7 +872,7 @@
       showNotice('會友資料已更新');
     } else {
       var id = Math.max.apply(null, [0].concat(data.members.map(function (m) { return m.id; }))) + 1;
-      data.members.push({ id: id, code: 'M' + pad3(id), name: name, phone: phone, status: 'active', groups: groups, family: family });
+      data.members.push({ id: id, code: 'M' + pad3(id), token: QR.newToken(), name: name, phone: phone, status: 'active', groups: groups, family: family });
       showNotice('已新增會友');
     }
     save();
@@ -773,7 +1050,7 @@
         if (!newCode) {
           do { newCode = 'M' + pad3(n); n++; } while (data.members.some(function (m) { return m.code === newCode; }));
         }
-        data.members.push({ id: id, code: newCode, name: name, phone: phone, status: status, groups: groups, family: family });
+        data.members.push({ id: id, code: newCode, token: QR.newToken(), name: name, phone: phone, status: status, groups: groups, family: family });
         added++;
       }
     });
@@ -892,6 +1169,53 @@
       case 'export-backup':
         exportBackup();
         break;
+      case 'admin-login':
+        login(el.getAttribute('data-name'));
+        break;
+      case 'switch-admin':
+        logout();
+        break;
+      case 'member-card': {
+        var mc = data.members.find(function (x) { return x.id === id; });
+        if (mc) openCardModal(mc);
+        break;
+      }
+      case 'card-png': {
+        var mp = data.members.find(function (x) { return x.id === id; });
+        if (mp) QR.png(mp.token, 480, mp.name + '\n' + mp.code, function (blob) {
+          download(blob, '會員卡-' + mp.code + '-' + mp.name + '.png');
+        });
+        break;
+      }
+      case 'print-card': {
+        var mpr = data.members.find(function (x) { return x.id === id; });
+        if (mpr) { closeModal(); printCards([mpr]); }
+        break;
+      }
+      case 'print-cards': {
+        var toPrint = filteredMembers().filter(function (x) { return x.status === 'active'; });
+        if (!toPrint.length) return showNotice('目前沒有可列印的啟用會友');
+        if (window.confirm('即將列印 ' + toPrint.length + ' 張會員卡（依目前搜尋與狀態篩選），確定嗎？')) printCards(toPrint);
+        break;
+      }
+      case 'scan-start':
+        startScan();
+        break;
+      case 'scan-stop':
+        endScanUi();
+        break;
+      case 'scan-photo':
+        $('file-qr').click();
+        break;
+      case 'confirm-checkin':
+        doCheckIn(id);
+        break;
+      case 'export-checkins':
+        exportCheckins();
+        break;
+      case 'import-checkins':
+        $('file-checkins').click();
+        break;
     }
   });
 
@@ -912,6 +1236,17 @@
     } else if (e.target.id === 'att-event') {
       state.selectedEventId = Number(e.target.value);
       renderView();
+    } else if (e.target.id === 'ck-event') {
+      state.checkinEventId = Number(e.target.value);
+      renderView();
+    } else if (e.target.id === 'file-qr') {
+      var qrFile = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (qrFile) QR.scanFile(qrFile, function (text) {
+        if (text) handleScan(text); else showNotice('相片中找不到 QR Code，請重新拍攝');
+      });
+    } else if (e.target.id === 'file-checkins') {
+      readFile(e.target, importCheckinsText);
     } else if (e.target.id === 'file-backup') {
       readFile(e.target, importBackupText);
     } else if (e.target.id === 'file-csv') {
@@ -932,7 +1267,8 @@
   document.addEventListener('submit', function (e) {
     e.preventDefault();
     var form = e.target;
-    if (form.id === 'member-form') submitMember(form);
+    if (form.id === 'login-form') login(new FormData(form).get('admin'));
+    else if (form.id === 'member-form') submitMember(form);
     else if (form.id === 'event-form') submitEvent(form);
     else if (form.id === 'group-form') submitGroup(form);
   });
@@ -941,6 +1277,17 @@
 
   $('brand-mark').innerHTML = ICONS.cross;
   $('today').textContent = today;
+  window.addEventListener('afterprint', function () {
+    document.body.classList.remove('printing');
+    $('print-root').innerHTML = '';
+  });
+  renderAdmin();
   renderNav();
   renderView();
+  if (!admin) openLogin();
+
+  // 讓網站可加入手機桌面、離線開啟（需 http/https，雙擊開啟的 file:// 不支援）
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
 })();

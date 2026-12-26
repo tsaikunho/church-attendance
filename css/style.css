@@ -362,8 +362,9 @@ td b { color: var(--ink); font-weight: 600; font-size: 18px; }
     background: var(--brand-deep);
   }
   .brand, .nav-caption, .sidebar-bottom { display: none; }
+  .sidebar { overflow-x: auto; justify-content: flex-start; }
   .nav-item {
-    width: auto; min-width: 0; flex: 1; flex-direction: column; gap: 2px;
+    width: auto; min-width: 76px; flex: 1 0 auto; flex-direction: column; gap: 2px;
     padding: 6px 2px; margin: 0; border-radius: 10px; font-size: 16px; text-align: center; line-height: 1.25;
   }
   .nav-icon { font-size: 20px; }
@@ -504,4 +505,42 @@ svg.ico {
 @media (max-width: 720px) {
   .family-card { padding: 10px 10px 12px; }
   .family-name { font-size: 20px; }
+}
+
+/* ===== QR Code 報到 ===== */
+.scan-panel { padding: 24px; }
+.scan-box { position: relative; background: #000; border-radius: 14px; overflow: hidden; margin-bottom: 18px; aspect-ratio: 1 / 1; max-width: 460px; }
+.scan-box video { width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: absolute; inset: 15%; border: 4px solid #fff; border-radius: 16px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); pointer-events: none; }
+.scan-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.hint { font-size: 16px; color: var(--muted); margin-top: 14px; }
+.checkin-count { margin-bottom: 14px; }
+.checkin-count b { font-size: 44px; color: var(--brand); font-weight: 700; margin-right: 8px; }
+.checkin-count small { font-size: 17px; color: var(--muted); }
+.checkin-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #f3e8eb; font-size: 19px; }
+.checkin-row span { color: var(--muted); font-size: 16px; }
+.confirm-modal { text-align: center; }
+.confirm-label { font-size: 18px; color: var(--muted); }
+.confirm-name { font-size: 44px; margin: 10px 0 14px; color: var(--ink); }
+.confirm-warn { color: var(--warn); font-weight: 600; margin-top: 10px; }
+.confirm-actions { justify-content: center; }
+.confirm-actions .button { min-width: 140px; font-size: 20px; padding: 16px 22px; }
+.admin-picks { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* ===== 會員 QR Code 卡 ===== */
+.member-card {
+  width: 300px; margin: 0 auto; padding: 18px; border: 2px solid var(--brand); border-radius: 16px;
+  text-align: center; background: #fff; break-inside: avoid;
+}
+.member-card .card-brand { font-size: 15px; color: var(--brand); font-weight: 700; margin-bottom: 8px; }
+.member-card .card-qr svg { width: 100%; height: auto; display: block; }
+.member-card b { display: block; font-size: 28px; margin-top: 8px; color: var(--ink); }
+.member-card small { font-size: 16px; color: var(--muted); }
+#print-root { display: none; }
+@media print {
+  body.printing > :not(#print-root) { display: none !important; }
+  body.printing #print-root { display: flex; flex-wrap: wrap; gap: 8mm; padding: 8mm; }
+  body.printing .member-card { width: 62mm; padding: 4mm; border-width: 1px; }
+  body.printing .member-card b { font-size: 16pt; }
+  body.printing .member-card small, body.printing .member-card .card-brand { font-size: 9pt; }
 }
