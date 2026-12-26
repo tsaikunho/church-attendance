@@ -684,7 +684,13 @@
     if (state.scanBusy) return;
     var token = String(text).trim();
     var m = data.members.find(function (x) { return x.token === token; });
-    if (!m) return showNotice('找不到此 QR Code 對應的會友');
+    if (!m) {
+      state.scanBusy = true;
+      return openModal('<div class="modal confirm-modal"><h2>找不到對應的會友</h2>' +
+        '<p>這支手機的名冊裡沒有這個 QR Code。最常見的原因：每台裝置的 QR 識別代碼都是各自產生的，手機還沒有載入電腦上的名冊。</p>' +
+        '<p class="confirm-warn">請先在電腦按右上角「下載備份」，再到這支手機的「統計報表」按「還原備份」，載入後重新掃描。</p>' +
+        '<div class="modal-actions confirm-actions"><button class="button button-primary" data-action="close-modal">知道了</button></div></div>');
+    }
     if (m.status !== 'active') return showNotice(m.name + ' 已停用，無法報到');
     if (navigator.vibrate) navigator.vibrate(80);
     openCheckinConfirm(m);

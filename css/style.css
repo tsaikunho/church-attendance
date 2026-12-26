@@ -544,3 +544,4 @@ svg.ico {
   body.printing .member-card b { font-size: 16pt; }
   body.printing .member-card small, body.printing .member-card .card-brand { font-size: 9pt; }
 }
+[hidden] { display: none !important; }
