@@ -954,9 +954,10 @@
   }
 
   function exportBackup() {
-    download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-      'church-attendance-backup-' + today + '.json');
-    showNotice('備份檔已下載');
+    var ver = rosterVersion();
+    download(new Blob([JSON.stringify(Object.assign({}, data, { rosterVersion: ver }), null, 2)], { type: 'application/json' }),
+      'church-attendance-backup-' + today + '-' + ver + '.json');
+    showNotice('備份檔已下載（名冊版本碼 ' + ver + '）');
   }
 
   /* ---------- 匯入 ---------- */
@@ -987,17 +988,20 @@
     if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.groups) || !Array.isArray(parsed.events)) {
       return showNotice('備份檔格式不正確，無法還原');
     }
-    var msg = '還原備份會覆蓋目前所有資料（目前 ' + data.members.length + ' 位會友、' + data.events.length +
+    var msg = '備份檔的名冊版本碼：' + (parsed.rosterVersion || '（舊版備份，未標示）') + '\n\n還原備份會覆蓋目前所有資料（目前 ' + data.members.length + ' 位會友、' + data.events.length +
       ' 場聚會），確定要還原嗎？\n建議先按「匯出完整資料備份」保留目前資料。';
     if (!window.confirm(msg)) return;
     parsed.members.forEach(function (m) { if (!Array.isArray(m.groups)) m.groups = []; });
     data = normalize(parsed);
+    delete data.rosterVersion;
     state.selectedEventId = data.events.length ? data.events[0].id : null;
     state.memberSearch = ''; state.memberStatus = 'all';
     state.attSearch = ''; state.attGroup = 'all'; state.attFilter = 'all';
     save();
     renderView();
-    showNotice('資料還原成功：' + data.members.length + ' 位會友、' + data.events.length + ' 場聚會');
+    var got = rosterVersion();
+    showNotice('資料還原成功：' + data.members.length + ' 位會友；名冊版本碼 ' + got +
+      (parsed.rosterVersion && parsed.rosterVersion !== got ? '（與備份檔 ' + parsed.rosterVersion + ' 不符！）' : ''));
   }
 
   // 解析 CSV（支援引號、欄位內逗號與換行、UTF-8 BOM）
