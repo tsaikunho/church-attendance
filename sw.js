@@ -1,5 +1,5 @@
 /* 離線快取：優先連線取得最新檔案，沒網路時改用快取。更新檔案後請調高 CACHE 版本號。 */
-var CACHE = 'church-attendance-v6';
+var CACHE = 'church-attendance-v7';
 var FILES = [
   './', 'index.html', 'manifest.json', 'css/style.css',
   'js/icons.js', 'js/seed-data.js', 'js/qr.js', 'js/app.js',

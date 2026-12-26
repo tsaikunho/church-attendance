@@ -63,6 +63,7 @@
     var attendance = {};
     attendance[1] = records;
     return {
+      createdAt: new Date().toISOString(),
       members: members,
       groups: groups,
       events: [Object.assign({ id: 1 }, ROSTER_SEED.event)],
@@ -688,7 +689,7 @@
       '<div class="scan-actions"><button class="button button-primary" data-action="scan-start" id="scan-start">開啟相機掃描</button>' +
       '<button class="button button-light" data-action="scan-stop" id="scan-stop" hidden>關閉相機</button>' +
       '<button class="button button-light" data-action="scan-photo">改用相片辨識</button></div>' +
-      '<p class="hint">名冊版本碼：<b>' + rosterVersion() + '</b>（' + data.members.length + ' 人）。手機與電腦的版本碼必須相同，QR Code 才能通用。</p>' +
+      '<p class="hint">名冊版本碼：<b>' + rosterVersion() + '</b>（' + data.members.length + ' 人，名冊建立於 ' + esc(String(data.createdAt || '舊資料').slice(0, 16).replace('T', ' ')) + ' UTC）。手機與電腦的版本碼必須相同，QR Code 才能通用。</p>' +
       '<p class="hint">相機需要 HTTPS 網址（或 localhost）。無法開啟相機時，可拍下會員卡再選「改用相片辨識」。</p>' +
       '</article><article class="panel"><div class="panel-heading"><div><h3>報到狀況</h3><p>最近報到的 10 位</p></div></div>' +
       '<div id="checkin-summary">' + checkinSummaryHtml(ev) + '</div></article></div></section>';
