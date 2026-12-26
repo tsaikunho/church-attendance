@@ -104,6 +104,9 @@
     }
   }
 
+  // 立即存檔：初始名冊與自動補上的 QR 識別代碼都是隨機產生的，若不存下來，每次重新整理代碼都會變，QR Code 就會失效
+  save();
+
   var state = {
     view: 'dashboard',
     memberSearch: '',
