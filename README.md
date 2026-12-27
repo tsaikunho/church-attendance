@@ -16,6 +16,7 @@ js/icons.js       教會風格線條圖示（SVG 字串）
 js/seed-data.js   正式名冊與 2026-12-20 出席紀錄（初始資料，可直接編輯）
 js/qr.js          QR Code 工具：產生、下載圖片、相機掃描、相片辨識、隨機識別代碼
 js/app.js         全部功能邏輯（原生 JavaScript）
+QA.md             常見問題（給管理員）
 js/vendor/        qrcode.js（qrcode-generator，MIT，產生 QR）、jsQR.js（Apache-2.0，掃描 QR）
 ```
 
@@ -32,6 +33,8 @@ js/vendor/        qrcode.js（qrcode-generator，MIT，產生 QR）、jsQR.js（
 - 手寫字跡難以辨識的名字（共 4 筆），姓名後面標有「（待確認）」，請對照紙本修正（可在會友管理編輯）
 
 此檔只在瀏覽器**沒有任何已儲存資料**時使用一次；之後所有資料都保存在 localStorage。若要修改初始資料，請先依下方「重設資料」清除目前資料。
+
+> 操作上遇到問題？請先看 [QA.md](QA.md)（QR 報到、版本碼、備份還原、手機安裝等常見問題）。
 
 ## 目前功能
 
